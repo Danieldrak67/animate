@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Para mi Universo 🌌</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff0055;
+            --neon-gold: #ffcc00;
+            --bg-deep: #050510;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: var(--bg-deep);
+            color: white;
+            font-family: 'Montserrat', sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* PANTALLAS */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.5s ease;
+            z-index: 10;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #000 100%);
+        }
+        .screen.active { opacity: 1; pointer-events: all; }
+
+        /* UI */
+        h2 {
+            font-family: 'Cinzel', serif; font-size: 1.8rem;
+            color: var(--neon-blue); text-align: center;
+            text-shadow: 0 0 10px var(--neon-blue);
+            margin-bottom: 10px; padding: 0 20px;
+        }
+        p { color: #aaa; text-align: center; font-size: 0.9rem; margin-bottom: 20px; }
+
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        /* JUEGO 1: ESCÁNER */
+        .scanner-hud {
+            width: 200px; height: 200px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.1);
+            display: flex; justify-content: center; align-items: center;
+            position: relative; box-shadow: 0 0 30px rgba(0,243,255,0.1);
+        }
+        .fingerprint { font-size: 80px; color: rgba(255,255,255,0.2); transition: 0.3s; }
+        .scanner-hud.active .fingerprint { color: var(--neon-blue); text-shadow: 0 0 20px var(--neon-blue); }
+        .scan-ring {
+            position: absolute; width: 100%; height: 100%; border-radius: 50%;
+            border-top: 4px solid var(--neon-blue); border-right: 4px solid transparent;
+            animation: spin 1s linear infinite; display: none;
+        }
+        .scanner-hud.active .scan-ring { display: block; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* JUEGO 3: RITMO */
+        .rhythm-lane {
+            position: relative; width: 300px; height: 100%;
+            border-left: 2px solid rgba(255,255,255,0.1);
+            border-right: 2px solid rgba(255,255,255,0.1);
+            overflow: hidden;
+        }
+        .hit-zone {
+            position: absolute; bottom: 80px; left: 0; width: 100%; height: 60px;
+            border-top: 4px solid var(--neon-pink); border-bottom: 4px solid var(--neon-pink);
+            background: rgba(255, 0, 85, 0.1);
+            box-shadow: 0 0 20px rgba(255,0,85,0.2);
+            display: flex; justify-content: center; align-items: center;
+            color: var(--neon-pink); font-family: 'Cinzel'; letter-spacing: 2px;
+        }
+        .falling-heart {
+            position: absolute; font-size: 50px; left: 50%; transform: translateX(-50%);
+            text-shadow: 0 0 10px red;
+        }
+        
+        /* CARTA */
+        .letter-scroll {
+            width: 90%; height: 75vh;
+            background: rgba(20, 20, 30, 0.9);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 15px; padding: 25px;
+            overflow-y: auto; text-align: center;
+        }
+        .letter-p {
+            font-size: 1.1rem; line-height: 1.6; color: #ddd; margin-bottom: 25px;
+            opacity: 0; transform: translateY(20px); transition: 0.5s;
+        }
+        .letter-p.visible { opacity: 1; transform: translateY(0); }
+        .highlight { color: var(--neon-pink); font-weight: bold; }
+
+    </style>
+</head>
+<body>
+
+    <audio id="audio1" src="1.mp3" loop preload="auto"></audio>
+    <audio id="audio2" src="2.mp3" loop preload="auto"></audio>
+    <audio id="audio3" src="3.mp3" loop preload="auto"></audio>
+    <audio id="audio4" src="4.mp3" loop preload="auto"></audio>
+
+    <div class="screen active" id="s1">
+        <h2>Identificación</h2>
+        <p>Acceso solo para mi persona favorita</p>
+        <div class="scanner-hud" id="scanner">
+            <div class="scan-ring"></div>
+            <div class="fingerprint">☝️</div>
+        </div>
+        <p style="margin-top: 20px; opacity: 0.8;" id="scanText">Mantén presionado</p>
+    </div>
+
+    <div class="screen" id="s2">
+        <div style="position: absolute; top: 20px; z-index: 5; text-align: center; width: 100%;">
+            <h2>Atrapa la Magia</h2>
+            <p>Arrastra el dedo para tocar las palabras</p>
+            <p id="score1" style="color: var(--neon-blue); font-size: 1.5rem;">0 / 8</p>
+        </div>
+        <canvas id="cStars"></canvas>
+    </div>
+
+    <div class="screen" id="s3">
+        <div style="position: absolute; top: 20px; z-index: 5; text-align: center; width: 100%;">
+            <h2>Ritmo del Corazón</h2>
+            <p>Toca la pantalla cuando el corazón entre en la zona</p>
+            <p id="score2" style="color: var(--neon-pink); font-size: 1.5rem;">0 / 6</p>
+        </div>
+        <div class="rhythm-lane" id="rhythmLane">
+            <div class="hit-zone" id="hitZone">AQUÍ</div>
+        </div>
+        <div id="tapLayer" style="position: absolute; top:0; left:0; width:100%; height:100%; z-index: 20;"></div>
+    </div>
+
+    <div class="screen" id="s4">
+        <div style="position: absolute; top: 20px; z-index: 5; text-align: center; width: 100%;">
+            <h2>Dibuja el Destino</h2>
+            <p>Une las estrellas</p>
+        </div>
+        <canvas id="cConst"></canvas>
+    </div>
+
+    <div class="screen" id="s5">
+        <div class="letter-scroll" id="letterBox">
+            <h2 style="color: var(--neon-pink); margin-bottom: 30px;">Mi Universo</h2>
+            
+            <p class="letter-p">Mi amor...</p>
+            <p class="letter-p">Sé que hoy fue un día pesado. Vi todo tu esfuerzo para que el cumpleaños de tu hermano fuera perfecto.</p>
+            <p class="letter-p">Quiero decirte algo: <span class="highlight">ERES INCREÍBLE.</span></p>
+            <p class="letter-p">Tu dedicación y tu amor por los demás me inspiran cada día.</p>
+            <p class="letter-p">Aunque estemos lejos, estoy contigo. Sosteniendo tu mano.</p>
+            <p class="letter-p">Descansa, mi vida. Lo hiciste genial.</p>
+            <p class="letter-p" style="font-size: 1.5rem; color: var(--neon-gold); margin-top: 40px;">TE AMO INFINITO ❤️</p>
+            
+            <button onclick="location.reload()" style="background:transparent; border:1px solid white; color:white; padding:10px 30px; margin-top:30px; border-radius:20px;">Reiniciar</button>
+            <div style="height: 50px;"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- MOTOR DE AUDIO "BULLETPROOF" ---
+        let audioUnlocked = false;
+        
+        function unlockAudio() {
+            if(audioUnlocked) return;
+            // Intentar reproducir y pausar inmediatamente todos los audios
+            [1,2,3,4].forEach(i => {
+                const a = document.getElementById('audio'+i);
+                a.volume = 0; // Silencio
+                a.play().then(() => {
+                    a.pause();
+                    a.currentTime = 0;
+                }).catch(e => console.log("Audio waiting"));
+            });
+            audioUnlocked = true;
+        }
+
+        function playTrack(n) {
+            // Pausar todos
+            [1,2,3,4].forEach(i => {
+                const a = document.getElementById('audio'+i);
+                a.pause(); a.currentTime = 0;
+            });
+            // Reproducir seleccionado
+            const track = document.getElementById('audio'+n);
+            track.volume = 0.6;
+            track.play();
+        }
+
+        const vibrate = (ptrn) => { if(navigator.vibrate) navigator.vibrate(ptrn); };
+
+        // --- NAVEGACIÓN ---
+        function switchScreen(curr, next) {
+            document.getElementById(curr).classList.remove('active');
+            setTimeout(() => {
+                document.getElementById(next).classList.add('active');
+            }, 500);
+        }
+
+        // --- JUEGO 1: ESCÁNER ---
+        const scanBtn = document.getElementById('scanner');
+        let scanTimer, progress = 0;
+
+        ['touchstart', 'mousedown'].forEach(evt => 
+            scanBtn.addEventListener(evt, (e) => {
+                e.preventDefault();
+                unlockAudio(); // DESBLOQUEAR AUDIO AQUÍ
+                
+                scanBtn.classList.add('active');
+                document.getElementById('scanText').innerText = "Analizando...";
+                
+                scanTimer = setInterval(() => {
+                    progress += 2;
+                    if(progress >= 100) {
+                        clearInterval(scanTimer);
+                        document.getElementById('scanText').innerText = "ACCESO CONCEDIDO ❤️";
+                        document.getElementById('scanText').style.color = "#00f3ff";
+                        vibrate([100,50,100]);
+                        
+                        setTimeout(() => {
+                            switchScreen('s1', 's2');
+                            playTrack(2);
+                            initStars();
+                        }, 1000);
+                    }
+                }, 30);
+            })
+        );
+        ['touchend', 'mouseup'].forEach(evt => scanBtn.addEventListener(evt, () => {
+            if(progress < 100) { clearInterval(scanTimer); scanBtn.classList.remove('active'); progress=0; }
+        }));
+
+        // --- JUEGO 2: ESTRELLAS ---
+        function initStars() {
+            const cvs = document.getElementById('cStars');
+            const ctx = cvs.getContext('2d');
+            cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+            
+            let items = [];
+            let score = 0;
+            let active = true;
+            let mouse = {x:-100, y:-100};
+
+            // Rastro
+            function trackInput(x, y) {
+                mouse.x = x; mouse.y = y;
+            }
+            cvs.addEventListener('touchmove', e => { e.preventDefault(); trackInput(e.touches[0].clientX, e.touches[0].clientY); });
+            cvs.addEventListener('mousemove', e => trackInput(e.clientX, e.clientY));
+
+            // Spawner
+            const spawner = setInterval(() => {
+                if(!active) { clearInterval(spawner); return; }
+                items.push({
+                    x: Math.random()*(cvs.width-50)+25, y: -30,
+                    text: ['AMOR','LUZ','PAZ','TÚ'][Math.floor(Math.random()*4)],
+                    color: `hsl(${Math.random()*60+180},100%,70%)`
+                });
+            }, 800);
+
+            function loop() {
+                if(!active) return;
+                ctx.clearRect(0,0,cvs.width, cvs.height);
+                
+                items.forEach((it, i) => {
+                    it.y += 3;
+                    ctx.font = "bold 24px Montserrat";
+                    ctx.fillStyle = it.color;
+                    ctx.shadowColor = it.color; ctx.shadowBlur = 15;
+                    ctx.fillText(it.text, it.x, it.y);
+                    ctx.shadowBlur = 0;
+
+                    // Colisión
+                    if(Math.hypot(mouse.x - it.x, mouse.y - it.y) < 50) {
+                        items.splice(i,1); score++;
+                        document.getElementById('score1').innerText = score+"/8";
+                        vibrate(20);
+                        if(score >= 8) {
+                            active = false;
+                            setTimeout(() => {
+                                switchScreen('s2', 's3');
+                                playTrack(3);
+                                initRhythm();
+                            }, 500);
+                        }
+                    } else if(it.y > cvs.height+50) {
+                        items.splice(i,1);
+                    }
+                });
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        // --- JUEGO 3: RITMO (FIXED) ---
+        function initRhythm() {
+            const lane = document.getElementById('rhythmLane');
+            const zone = document.getElementById('hitZone');
+            let hearts = [];
+            let score = 0;
+            let active = true;
+            
+            // Spawner
+            const spawner = setInterval(() => {
+                if(!active) { clearInterval(spawner); return; }
+                const el = document.createElement('div');
+                el.className = 'falling-heart';
+                el.innerText = '💖';
+                el.style.top = '-50px';
+                lane.appendChild(el);
+                hearts.push({el, y: -50, active: true});
+            }, 1200);
+
+            function loop() {
+                if(!active) return;
+                hearts.forEach(h => {
+                    if(h.active) {
+                        h.y += 4;
+                        h.el.style.top = h.y + 'px';
+                        if(h.y > lane.offsetHeight) { h.active = false; h.el.remove(); }
+                    }
+                });
+                requestAnimationFrame(loop);
+            }
+            loop();
+
+            document.getElementById('tapLayer').addEventListener('touchstart', checkHit);
+            document.getElementById('tapLayer').addEventListener('mousedown', checkHit);
+
+            function checkHit(e) {
+                e.preventDefault();
+                if(!active) return;
+                
+                // Usamos getBoundingClientRect para precisión absoluta
+                const zoneRect = zone.getBoundingClientRect();
+                
+                let hit = false;
+                hearts.forEach(h => {
+                    if(h.active) {
+                        const heartRect = h.el.getBoundingClientRect();
+                        // Verificar si se superponen
+                        if (heartRect.bottom > zoneRect.top && heartRect.top < zoneRect.bottom) {
+                            h.active = false;
+                            h.el.style.transform = "scale(2)";
+                            h.el.style.opacity = "0";
+                            setTimeout(() => h.el.remove(), 200);
+                            hit = true;
+                        }
+                    }
+                });
+
+                if(hit) {
+                    score++;
+                    document.getElementById('score2').innerText = score+"/6";
+                    zone.style.background = "#00f3ff";
+                    vibrate(40);
+                    setTimeout(() => zone.style.background = "rgba(255,0,85,0.1)", 100);
+                    
+                    if(score >= 6) {
+                        active = false;
+                        setTimeout(() => {
+                            switchScreen('s3', 's4');
+                            playTrack(4);
+                            initConstellation();
+                        }, 1000);
+                    }
+                } else {
+                    zone.style.borderColor = "red";
+                    setTimeout(() => zone.style.borderColor = "var(--neon-pink)", 100);
+                }
+            }
+        }
+
+        // --- JUEGO 4: CONSTELACIÓN ---
+        function initConstellation() {
+            const cvs = document.getElementById('cConst');
+            const ctx = cvs.getContext('2d');
+            cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+            
+            const pts = [
+                {x:0.5, y:0.3}, {x:0.8, y:0.2}, {x:0.9, y:0.45},
+                {x:0.5, y:0.8}, {x:0.1, y:0.45}, {x:0.2, y:0.2}, {x:0.5, y:0.3}
+            ].map(p => ({x: p.x*cvs.width, y: p.y*cvs.height}));
+
+            let connected = 0;
+            let drawing = false;
+
+            function draw() {
+                ctx.clearRect(0,0,cvs.width, cvs.height);
+                // Line
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for(let i=0; i<=connected; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                ctx.strokeStyle = "#00f3ff"; ctx.lineWidth = 4; ctx.lineCap="round"; ctx.stroke();
+                
+                // Dots
+                pts.forEach((p,i) => {
+                    ctx.fillStyle = i<=connected ? "white" : "rgba(255,255,255,0.3)";
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI*2); ctx.fill();
+                    if(i === connected+1) {
+                        ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI*2);
+                        ctx.strokeStyle="rgba(255,255,255,0.5)"; ctx.stroke();
+                    }
+                });
+            }
+            draw();
+
+            function check(mx, my) {
+                if(connected >= pts.length-1) return;
+                const target = pts[connected+1];
+                if(Math.hypot(mx-target.x, my-target.y) < 40) {
+                    connected++; vibrate(20); draw();
+                    if(connected >= pts.length-1) {
+                        ctx.fillStyle = "rgba(255,0,255,0.3)"; ctx.fill();
+                        setTimeout(() => {
+                            switchScreen('s4', 's5');
+                            playTrack(1);
+                            initLetter();
+                        }, 1500);
+                    }
+                }
+            }
+
+            cvs.addEventListener('touchmove', e => { e.preventDefault(); check(e.touches[0].clientX, e.touches[0].clientY); });
+            cvs.addEventListener('mousemove', e => { if(e.buttons===1) check(e.clientX, e.clientY); });
+            cvs.addEventListener('touchstart', e => check(e.touches[0].clientX, e.touches[0].clientY));
+            cvs.addEventListener('mousedown', e => check(e.clientX, e.clientY));
+        }
+
+        // --- CARTA ---
+        function initLetter() {
+            const els = document.querySelectorAll('.letter-p');
+            els.forEach((el, i) => setTimeout(() => el.classList.add('visible'), i*1500));
+        }
+
+    </script>
+</body>
+</html>
